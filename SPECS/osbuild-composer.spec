@@ -8,11 +8,11 @@
 %bcond_with relax_requires
 
 # The minimum required osbuild version
-%global min_osbuild_version 171
+%global min_osbuild_version 183
 
 %global goipath         github.com/osbuild/osbuild-composer
 
-Version:        165.1
+Version:        176
 
 %gometa
 
@@ -25,7 +25,7 @@ It is compatible with composer-cli and cockpit-composer clients.
 }
 
 Name:           osbuild-composer
-Release:        5%{?dist}
+Release:        4%{?dist}
 Summary:        An image building service based on osbuild
 
 # osbuild-composer doesn't have support for building i686 and armv7hl images
@@ -36,12 +36,17 @@ License:        Apache-2.0
 URL:            %{gourl}
 Source0:        %{gosource}
 
-Patch0: 0001-update-10.2-test-repositories.patch
-Patch1: 0002-go.mod-update-osbuild-images-to-v0.245.1.patch
-Patch2: 0003-go.mod-update-osbuild-images-to-61b16700.patch
-Patch3: 0004-go.mod-bump-indirect-golang.org-x-net-dependency-to-.patch
-Patch4: 0005-go.mod-update-github.com-labstack-echo-v4-to-v4.15.3.patch
-Patch5: 0006-go.mod-update-go.opentelemetry.io-otel-to-v1.44.0.patch
+# https://issues.redhat.com/browse/RHEL-262074
+# https://github.com/grpc/grpc-go/commit/93e31b48545e2a8aaeb6e06b47fb249f94e6297f
+Patch0:         osbuild-composer-176-CVE-2026-84445.patch
+
+# https://issues.redhat.com/browse/RHEL-274700
+# https://github.com/getkin/kin-openapi/commit/f0407d53b0730280266f454b755010e7eeb985da
+Patch1:         osbuild-composer-176-CVE-2026-73501.patch
+
+# https://issues.redhat.com/browse/RHEL-298674
+# https://github.com/klauspost/compress/commit/7f5d8528720c895a6106f201719f87eb030a565d
+Patch2:         osbuild-composer-176-CVE-2026-116591.patch
 
 BuildRequires:  %{?go_compiler:compiler(go-compiler)}%{!?go_compiler:golang}
 BuildRequires:  systemd
@@ -151,11 +156,11 @@ install -m 0755 -vd                                                %{buildroot}%
 
 # Latest CentOS supports building all CentOS versions
 %if 0%{?centos} >= 10
-install -m 0644 -vp vendor/github.com/osbuild/images/data/repositories/centos-*                          %{buildroot}%{_datadir}/osbuild-composer/repositories/
+install -m 0644 -vp vendor/github.com/osbuild/image-builder/data/repositories/centos-*                          %{buildroot}%{_datadir}/osbuild-composer/repositories/
 
 %else
 # All other CentOS versions support building for the same version
-install -m 0644 -vp vendor/github.com/osbuild/images/data/repositories/centos-%{centos}*                 %{buildroot}%{_datadir}/osbuild-composer/repositories/
+install -m 0644 -vp vendor/github.com/osbuild/image-builder/data/repositories/centos-%{centos}*                 %{buildroot}%{_datadir}/osbuild-composer/repositories/
 # centos-stream-* are symlinks
 cp -a repositories/centos-stream-%{centos}*          %{buildroot}%{_datadir}/osbuild-composer/repositories/
 %endif
@@ -165,7 +170,13 @@ cp -a repositories/centos-stream-%{centos}*          %{buildroot}%{_datadir}/osb
 %if 0%{?rhel}
 # RHEL 10 supports building all RHEL versions
 %if 0%{?rhel} >= 10
-for REPO_FILE in $(ls vendor/github.com/osbuild/images/data/repositories/rhel-* ); do
+for REPO_FILE in $(ls vendor/github.com/osbuild/image-builder/data/repositories/rhel-* ); do
+    install -m 0644 -vp ${REPO_FILE}                               %{buildroot}%{_datadir}/osbuild-composer/repositories/$(basename ${REPO_FILE})
+
+done
+
+# temporary RHEL 9.7 and 9.8 overrides for new PQC key (for building RHEL 9 on 10)
+for REPO_FILE in $(ls repositories/rhel-9*.json); do
     install -m 0644 -vp ${REPO_FILE}                               %{buildroot}%{_datadir}/osbuild-composer/repositories/$(basename ${REPO_FILE})
 done
 
@@ -176,15 +187,21 @@ done
 
 %else
 # All other RHEL versions support building for the same version
-for REPO_FILE in $(ls vendor/github.com/osbuild/images/data/repositories/rhel-%{rhel}* ); do
+for REPO_FILE in $(ls vendor/github.com/osbuild/image-builder/data/repositories/rhel-%{rhel}* ); do
     install -m 0644 -vp ${REPO_FILE}                               %{buildroot}%{_datadir}/osbuild-composer/repositories/$(basename ${REPO_FILE})
 done
 
-# RHEL 9 supports building also for RHEL 8
 %if 0%{?rhel} == 9
-for REPO_FILE in $(ls vendor/github.com/osbuild/images/data/repositories/rhel-8* ); do
+# RHEL 9 supports building also for RHEL 8
+for REPO_FILE in $(ls vendor/github.com/osbuild/image-builder/data/repositories/rhel-8* ); do
     install -m 0644 -vp ${REPO_FILE}                               %{buildroot}%{_datadir}/osbuild-composer/repositories/$(basename ${REPO_FILE})
 done
+
+# temporary RHEL 9.7 and 9.8 overrides for new PQC key
+for REPO_FILE in $(ls repositories/rhel-9*.json); do
+    install -m 0644 -vp ${REPO_FILE}                               %{buildroot}%{_datadir}/osbuild-composer/repositories/$(basename ${REPO_FILE})
+done
+
 %endif
 
 %endif
@@ -193,7 +210,7 @@ done
 
 # Fedora can build for all included fedora releases
 %if 0%{?fedora}
-install -m 0644 -vp vendor/github.com/osbuild/images/data/repositories/fedora-*                          %{buildroot}%{_datadir}/osbuild-composer/repositories/
+install -m 0644 -vp vendor/github.com/osbuild/image-builder/data/repositories/fedora-*                          %{buildroot}%{_datadir}/osbuild-composer/repositories/
 %endif
 
 install -m 0755 -vd                                                %{buildroot}%{_unitdir}
@@ -234,6 +251,9 @@ install -m 0755 -vp test/cases/*.sh                                %{buildroot}%
 
 install -m 0755 -vd                                                %{buildroot}%{_libexecdir}/tests/osbuild-composer/api
 install -m 0755 -vp test/cases/api/*.sh                            %{buildroot}%{_libexecdir}/tests/osbuild-composer/api/
+
+install -m 0755 -vd                                                %{buildroot}%{_libexecdir}/tests/osbuild-composer/api/bootc
+install -m 0755 -vp test/cases/api/bootc/*.sh                      %{buildroot}%{_libexecdir}/tests/osbuild-composer/api/bootc/
 
 install -m 0755 -vd                                                %{buildroot}%{_libexecdir}/tests/osbuild-composer/api/common
 install -m 0755 -vp test/cases/api/common/*.sh                     %{buildroot}%{_libexecdir}/tests/osbuild-composer/api/common/
@@ -323,6 +343,7 @@ The core osbuild-composer binary. This is suitable both for spawning in containe
 
 %package worker
 Summary:    The worker for osbuild-composer
+Requires:   podman
 Requires:   systemd
 Requires:   qemu-img
 Requires:   osbuild >= %{min_osbuild_version}
@@ -409,7 +430,11 @@ Requires:   firewalld
 %if (0%{?rhel} && 0%{?rhel} < 10) || (0%{?fedora} && 0%{?fedora} < 40)
 Requires:   podman-plugins
 %endif
-Requires:   dnf-plugins-core
+%if 0%{?fedora} || 0%{?rhel} >= 11
+Requires:   dnf5-command(copr)
+%else
+Requires:   dnf-command(copr)
+%endif
 Requires:   skopeo
 Requires:   make
 Requires:   python3-pip
@@ -435,28 +460,22 @@ Integration tests to be run on a pristine-dedicated system to test the osbuild-c
 %endif
 
 %changelog
-* Wed Sep 9 2026 sraymaek <sraymaek@redhat.com> - 165.1-5
-- go.mod: bump indirect golang.org/x/net dependency to v0.56.0
-  Resolves: RHEL-191094, RHEL-191545, RHEL-223447
-- go.mod: update github.com/labstack/echo/v4 to v4.15.3
-  Resolves: RHEL-213913
-- go.mod: update go.opentelemetry.io/otel to v1.44.0
-  Resolves: RHEL-239489
+* Tue Nov 10 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 176-4
+- Rebuild against updated golang
 
-* Mon Aug 31 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 165.1-3.2
-- Rebuild for updated golang
+* Sun Nov 01 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 176-3
+- CVE-2026-116591 osbuild-composer: klauspost/compress: Denial of
+  Service via crafted zstd compressed input
 
-* Mon Jun 22 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 165.1-3.1
-- Rebuild for updated golang
-- Resolves: RHEL-175288, RHEL-177127
+* Thu Oct 01 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 176-2
+- CVE-2026-73501 osbuild-composer: kin-openapi: ValidationHandler.Load() Fail-Open Authentication Bypass via NoopAuthenticationFunc Default
+  ValidationHandler.Load() Fail-Open Authentication Bypass via
+  NoopAuthenticationFunc Default
 
-* Fri Jun 6 2026 sraymaek <sraymaek@redhat.com> - 165.1-3
-- Patch rhel-10 and rhel-9 repositories via images v0.245.1
+* Thu Sep 17 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 176-1.1
+- Fix CVE-2026-84445: update vendored google.golang.org/grpc to v1.82.2
 
-* Fri May 29 2026 sraymaek <sraymaek@redhat.com> - 165.1-2
-- Patch rhel-10.2 test repositories
-
-* Thu May 28 2026 sraymaek <sraymaek@redhat.com> - 165.1-1
+* Tue Jul 14 2026 imagebuilder-bot <imagebuilder-bots+imagebuilder-bot@redhat.com> - 176-1
 - New upstream release
 
 * Mon Feb 23 2026 imagebuilder-bot <imagebuilder-bots+imagebuilder-bot@redhat.com> - 164-1
