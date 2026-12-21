@@ -25,7 +25,7 @@ It is compatible with composer-cli and cockpit-composer clients.
 }
 
 Name:           osbuild-composer
-Release:        4%{?dist}
+Release:        6%{?dist}
 Summary:        An image building service based on osbuild
 
 # osbuild-composer doesn't have support for building i686 and armv7hl images
@@ -47,6 +47,8 @@ Patch1:         osbuild-composer-176-CVE-2026-73501.patch
 # https://issues.redhat.com/browse/RHEL-298674
 # https://github.com/klauspost/compress/commit/7f5d8528720c895a6106f201719f87eb030a565d
 Patch2:         osbuild-composer-176-CVE-2026-116591.patch
+
+Patch3: 0004-internal-cloudapi-v2-handle-populated-local_deps-for.patch
 
 BuildRequires:  %{?go_compiler:compiler(go-compiler)}%{!?go_compiler:golang}
 BuildRequires:  systemd
@@ -460,6 +462,12 @@ Integration tests to be run on a pristine-dedicated system to test the osbuild-c
 %endif
 
 %changelog
+* Fri Dec 18 2026 Sanne Raymaekers <sraymaek@redhat.com> - 176-6
+- Rebuild against updated golang
+
+* Wed Nov 18 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 176-5
+- Rebuild against updated golang
+
 * Tue Nov 10 2026 RHEL Packaging Agent <redhat-ymir-agent@redhat.com> - 176-4
 - Rebuild against updated golang
 

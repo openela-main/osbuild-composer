@@ -1,0 +1,72 @@
+From 7944162e31e910e652599ff12ca82e07a6dc96ce Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Florian=20Sch=C3=BCller?= <florian.schueller@redhat.com>
+Date: Mon, 30 Nov 2026 18:37:56 +0100
+Subject: [PATCH 1/1] internal/cloudapi/v2: handle populated local_deps for
+ golang >1.27
+
+Go 1.27 fixed golang/go#33976 and began embedding module dependency
+information into test binaries built with `go test`. As a result,
+`runtime/debug.ReadBuildInfo()` now populates `Deps` when running unit
+tests in module mode or with `-mod=vendor`.
+
+`TestHandleBootcPreManifest_HappyPath` already accounts for this by
+checking `OSBuildComposerDeps` only when non-nil, whereas
+`TestSerializeManifest_PreManifestErrors/version_mismatch` hardcodes
+`"local_deps": nil` and fails on Go 1.27+.
+
+Update `TestSerializeManifest_PreManifestErrors` to validate
+`local_deps` dynamically when present, matching the behavior in
+`TestHandleBootcPreManifest_HappyPath`.
+---
+ .../cloudapi/v2/bootc_premanifest_test.go     | 34 ++++++++++++-------
+ 1 file changed, 22 insertions(+), 12 deletions(-)
+
+diff --git a/internal/cloudapi/v2/bootc_premanifest_test.go b/internal/cloudapi/v2/bootc_premanifest_test.go
+index 80fedd308..2c5bdf3bd 100644
+--- a/internal/cloudapi/v2/bootc_premanifest_test.go
++++ b/internal/cloudapi/v2/bootc_premanifest_test.go
+@@ -730,19 +730,29 @@ func TestSerializeManifest_PreManifestErrors(t *testing.T) {
+ 				require.NotNil(t, result.JobError, "expected job to fail but it succeeded")
+ 				assert.Equal(t, clienterrors.ErrorBuildVersionMismatch, result.JobError.ID)
+ 				assert.Contains(t, result.JobError.Reason, "different composer builds")
+-				assert.Equal(t, map[string]interface{}{
+-					"upstream_version": "git-rev:FAKE_DIFFERENT_VERSION",
+-					"local_version":    common.BuildVersion(),
+-					"upstream_deps": []interface{}{
+-						map[string]interface{}{
+-							"path":    "github.com/osbuild/image-builder",
+-							"version": "v999.999.999",
+-						},
++
++				details, ok := result.JobError.Details.(map[string]interface{})
++				require.True(t, ok, "expected JobError.Details to be a map")
++				assert.Equal(t, "git-rev:FAKE_DIFFERENT_VERSION", details["upstream_version"])
++				assert.Equal(t, common.BuildVersion(), details["local_version"])
++				assert.Equal(t, []interface{}{
++					map[string]interface{}{
++						"path":    "github.com/osbuild/image-builder",
++						"version": "v999.999.999",
+ 					},
+-					// local_deps is nil because debug.ReadBuildInfo() fails in test binaries.
+-					// See https://github.com/golang/go/issues/33976
+-					"local_deps": nil,
+-				}, result.JobError.Details)
++				}, details["upstream_deps"])
++
++				// local_deps may be nil or populated depending on Go version and -mod=vendor.
++				// See https://github.com/golang/go/issues/33976
++				if details["local_deps"] != nil {
++					localDeps, ok := details["local_deps"].([]interface{})
++					require.True(t, ok)
++					assert.Len(t, localDeps, 1)
++					dep, ok := localDeps[0].(map[string]interface{})
++					require.True(t, ok)
++					assert.Equal(t, "github.com/osbuild/image-builder", dep["path"])
++					assert.NotEmpty(t, dep["version"])
++				}
+ 			},
+ 		},
+ 	}
+-- 
+2.56.1
+
